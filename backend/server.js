@@ -167,6 +167,27 @@ app.post('/api/fortune', async (req, res) => {
   const userIp      = req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress;
 
   try {
+    // 오늘 이미 조회한 이름이면 기존 결과 반환
+    const existing = await pool.query(
+      `SELECT lucky_score, grade, category, fortune, tip
+       FROM fortune_readings
+       WHERE user_name = $1 AND read_date = CURRENT_DATE
+       LIMIT 1`,
+      [trimmedName]
+    );
+
+    if (existing.rows.length > 0) {
+      const row = existing.rows[0];
+      return res.json({
+        luckyScore: row.lucky_score,
+        grade:      row.grade,
+        category:   row.category,
+        fortune:    row.fortune,
+        tip:        row.tip,
+        cached:     true,
+      });
+    }
+
     const luckyScore  = calculateLuckyScore(trimmedName);
     const grade       = getGrade(luckyScore);
 
@@ -196,6 +217,7 @@ app.post('/api/fortune', async (req, res) => {
       category: fortuneSet.category,
       fortune,
       tip,
+      cached: false,
     });
   } catch (err) {
     console.error('운세 처리 오류:', err);
